@@ -10,35 +10,34 @@ class PoELfinalHelper:
         self.root = root
         self.root.title("PoE 3.28 開荒助手 Pro")
         
-        # 1. 基礎參數
-        self.width = 360
-        self.height = 750
-        self.root.attributes("-topmost", True)
-        self.root.overrideredirect(True) 
-        self.root.configure(bg='#1e1e1e')
-
-        self.config_file = "poe_config.json"
-        self.data_file = "攻略路線.txt"
-        
-        # 2. 初始化變數
-        self.checked_states = {}
+        # --- 1. 先初始化所有基礎變數 ---
+        self.checked_states = {}  
         self.start_time = 0
         self.elapsed_time = 0
         self.running = False
         self.alpha_val = 0.9
+        self.width = 360
+        self.height = 750
 
+        # --- 2. 處理資料檔案 ---
+        self.data_file = "攻略路線.txt"
+        self.config_file = "poe_config.json"
         self.init_default_data()
         self.load_data()
-        self.load_config()
+        self.load_config()  # 這裡會讀取上次的進度並更新 self.checked_states
         
-        # 3. 設定介面
+        # --- 3. 設定視窗屬性 ---
+        self.root.attributes("-topmost", True)
+        self.root.overrideredirect(True) 
+        self.root.configure(bg='#1e1e1e')
         self.root.geometry(f"{self.width}x{self.height}")
         self.root.attributes("-alpha", self.alpha_val)
+        
+        # --- 4. 建立 UI 介面 ---
         self.setup_ui()
         self.update_timer()
 
     def init_default_data(self):
-        """完整的 1-10 章詳細任務清單"""
         if not os.path.exists(self.data_file):
             full_guide = (
                 "【第一章：獅眼守望】\n● 絕望岩灘：殺死希拉克進城\n● 暮光海灘：踩點 -> 炙熱鹽沼 (打破三個鳥蛋)\n● 海潮地穴：踩點 -> 回暮光海灘 -> 海潮孤島\n● 海潮孤島：殺酷寒之使拿醫藥箱 (回城領跑速水)\n● 水聲之淵：殺死深淵巨蟹 (天賦點)\n● 禁靈之獄下層：完成迷宮試煉①\n● 禁靈之獄上層：殺死典獄長布魯圖斯\n● 魅影船墓：找不滅之火 -> 殺費爾船長 (天賦點)\n● 怨忿之窟深處：擊殺莫薇兒 (進第二章)\n\n"
@@ -92,29 +91,24 @@ class PoELfinalHelper:
             json.dump(conf, f, ensure_ascii=False)
 
     def setup_ui(self):
-        # 標題列
         header = tk.Frame(self.root, bg='#2c3e50', cursor="fleur")
         header.pack(fill=tk.X)
         header.bind("<Button-1>", self.start_move); header.bind("<B1-Motion>", self.do_move)
-        tk.Label(header, text="PoE 助手 (完整功能版)", fg="white", bg='#2c3e50', font=("Microsoft JhengHei", 9)).pack(side=tk.LEFT, padx=10)
+        tk.Label(header, text="PoE 助手 (正式修復版)", fg="white", bg='#2c3e50', font=("Microsoft JhengHei", 9)).pack(side=tk.LEFT, padx=10)
         tk.Button(header, text="✕", command=self.root.quit, bg="#c0392b", fg="white", bd=0, padx=8).pack(side=tk.RIGHT)
 
-        # 計時器
         top = tk.Frame(self.root, bg='#1e1e1e')
         top.pack(fill=tk.X, pady=5)
         self.time_label = tk.Label(top, text="00:00:00", fg="#2ecc71", bg="#1e1e1e", font=("Consolas", 22, "bold"))
         self.time_label.pack()
 
-        # 透明度控制 (回歸！)
         alpha_f = tk.Frame(self.root, bg='#1e1e1e')
         alpha_f.pack(fill=tk.X, padx=10)
         tk.Label(alpha_f, text="透明度:", fg="#7f8c8d", bg="#1e1e1e", font=("Microsoft JhengHei", 9)).pack(side=tk.LEFT)
         self.alpha_scale = tk.Scale(alpha_f, from_=0.1, to=1.0, resolution=0.05, orient=tk.HORIZONTAL, 
                                     command=self.change_alpha, bg="#1e1e1e", fg="white", highlightthickness=0, length=200)
-        self.alpha_scale.set(self.alpha_val)
-        self.alpha_scale.pack(side=tk.LEFT, padx=5)
+        self.alpha_scale.set(self.alpha_val); self.alpha_scale.pack(side=tk.LEFT, padx=5)
         
-        # 導航
         nav = tk.Frame(self.root, bg='#1e1e1e')
         nav.pack(fill=tk.X, pady=5)
         tk.Button(nav, text="◀", command=self.prev_act, bg="#444", fg="white", bd=0, width=3).pack(side=tk.LEFT, padx=10)
@@ -122,83 +116,56 @@ class PoELfinalHelper:
         self.act_label.pack(side=tk.LEFT, expand=True)
         tk.Button(nav, text="▶", command=self.next_act, bg="#444", fg="white", bd=0, width=3).pack(side=tk.RIGHT, padx=10)
 
-        # 任務區 (捲軸 + 滾輪)
         container = tk.Frame(self.root, bg='#1e1e1e')
         container.pack(fill="both", expand=True, padx=5, pady=(0, 40)) 
         self.canvas = tk.Canvas(container, bg='#1e1e1e', highlightthickness=0)
         self.scrollbar = ttk.Scrollbar(container, orient="vertical", command=self.canvas.yview)
         self.task_frame = tk.Frame(self.canvas, bg='#1e1e1e')
-        
         self.task_frame.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas_win = self.canvas.create_window((0, 0), window=self.task_frame, anchor="nw")
         self.canvas.configure(yscrollcommand=self.scrollbar.set)
         self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfig(self.canvas_win, width=e.width))
-        
         self.canvas.pack(side="left", fill="both", expand=True)
         self.scrollbar.pack(side="right", fill="y")
         self.canvas.bind_all("<MouseWheel>", self.on_mousewheel)
         
         self.refresh_tasks()
 
-        # 底部按鈕區
         footer = tk.Frame(self.root, bg='#2c3e50')
         footer.place(relx=0, rely=1.0, anchor="sw", relwidth=1.0, height=35)
-        
         self.timer_btn = tk.Button(footer, text="計時", command=self.toggle_timer, bg="#34495e", fg="white", font=("Microsoft JhengHei", 9), bd=0)
         self.timer_btn.pack(side=tk.LEFT, expand=True, fill="both")
-        
         tk.Button(footer, text="重置", command=self.reset_all_progress, bg="#e67e22", fg="white", font=("Microsoft JhengHei", 9), bd=0).pack(side=tk.LEFT, expand=True, fill="both")
         tk.Button(footer, text="修改", command=self.open_editor, bg="#27ae60", fg="white", font=("Microsoft JhengHei", 9), bd=0).pack(side=tk.LEFT, expand=True, fill="both")
 
-        # ◢ 縮放手柄
         self.grip = tk.Label(self.root, text="◢", fg="#f1c40f", bg="#2c3e50", cursor="size_nw_se", font=("Arial", 14, "bold"))
         self.grip.place(relx=1.0, rely=1.0, anchor="se")
-        self.grip.bind("<Button-1>", self.start_resize)
-        self.grip.bind("<B1-Motion>", self.do_resize)
-
+        self.grip.bind("<Button-1>", self.start_resize); self.grip.bind("<B1-Motion>", self.do_resize)
         self.root.bind_all("<F10>", self.toggle_visible)
 
-    def change_alpha(self, val):
-        self.alpha_val = float(val)
-        self.root.attributes("-alpha", self.alpha_val)
-        self.save_config()
-
-    def on_mousewheel(self, event):
-        self.canvas.yview_scroll(int(-1*(event.delta/120)), "units")
-
+    def change_alpha(self, val): self.alpha_val = float(val); self.root.attributes("-alpha", self.alpha_val); self.save_config()
+    def on_mousewheel(self, event): self.canvas.yview_scroll(int(-1*(event.delta/120)), "units")
     def toggle_timer(self):
-        if self.running:
-            self.running = False
-            self.timer_btn.config(text="計時", bg="#34495e")
-        else:
-            self.running = True
-            self.start_time = time.time() - self.elapsed_time
-            self.timer_btn.config(text="暫停", bg="#e74c3c")
-    
+        if self.running: self.running = False; self.timer_btn.config(text="計時", bg="#34495e")
+        else: self.running = True; self.start_time = time.time() - self.elapsed_time; self.timer_btn.config(text="暫停", bg="#e74c3c")
     def refresh_tasks(self):
         for w in self.task_frame.winfo_children(): w.destroy()
         act = self.acts[self.current_act_idx]
         for task in self.act_data.get(act, []):
-            var = tk.BooleanVar()
-            key = f"{act}_{task}"
+            var = tk.BooleanVar(); key = f"{act}_{task}"
             if self.checked_states.get(key): var.set(True)
-            cb = tk.Checkbutton(
-                self.task_frame, text=task, variable=var, 
-                command=lambda k=key, v=var: self.on_check(k, v),
-                bg='#1e1e1e', fg='#bdc3c7', selectcolor='#2c3e50', activebackground='#1e1e1e', 
-                font=("Microsoft JhengHei", 11), 
-                wraplength=self.root.winfo_width()-60,
-                anchor="w", justify="left"
-            )
+            cb = tk.Checkbutton(self.task_frame, text=task, variable=var, 
+                                command=lambda k=key, v=var: self.on_check(k, v),
+                                bg='#1e1e1e', fg='#bdc3c7', selectcolor='#2c3e50', activebackground='#1e1e1e', 
+                                font=("Microsoft JhengHei", 11), wraplength=self.root.winfo_width()-70,
+                                anchor="w", justify="left")
             cb.pack(anchor="nw", pady=3, fill="x", padx=10)
-
     def update_timer(self):
         if self.running:
             self.elapsed_time = time.time() - self.start_time
             m, s = divmod(int(self.elapsed_time), 60); h, m = divmod(m, 60)
             self.time_label.config(text=f"{h:02d}:{m:02d}:{s:02d}")
         self.root.after(100, self.update_timer)
-
     def on_check(self, k, v): self.checked_states[k] = v.get(); self.save_config()
     def next_act(self): self.current_act_idx = (self.current_act_idx+1)%len(self.acts); self.act_label.config(text=self.acts[self.current_act_idx]); self.refresh_tasks(); self.save_config()
     def prev_act(self): self.current_act_idx = (self.current_act_idx-1)%len(self.acts); self.act_label.config(text=self.acts[self.current_act_idx]); self.refresh_tasks(); self.save_config()
@@ -207,9 +174,7 @@ class PoELfinalHelper:
     def reset_all_progress(self):
         if messagebox.askyesno("確認", "重置進度？"):
             self.checked_states = {}; self.current_act_idx = 0; self.elapsed_time = 0; self.running = False;
-            self.timer_btn.config(text="計時", bg="#34495e")
-            self.time_label.config(text="00:00:00"); self.act_label.config(text=self.acts[0]); self.refresh_tasks(); self.save_config()
-
+            self.timer_btn.config(text="計時", bg="#34495e"); self.time_label.config(text="00:00:00"); self.refresh_tasks(); self.save_config()
     def start_move(self, e): self.x, self.y = e.x, e.y
     def do_move(self, e): self.root.geometry(f"+{self.root.winfo_x()+(e.x-self.x)}+{self.root.winfo_y()+(e.y-self.y)}")
     def start_resize(self, e): self.start_w, self.start_h = self.root.winfo_width(), self.root.winfo_height(); self.mouse_x, self.mouse_y = e.x_root, e.y_root
@@ -217,7 +182,7 @@ class PoELfinalHelper:
         nw, nh = max(260, self.start_w+(e.x_root-self.mouse_x)), max(200, self.start_h+(e.y_root-self.mouse_y))
         self.root.geometry(f"{nw}x{nh}")
         for cb in self.task_frame.winfo_children():
-            if isinstance(cb, tk.Checkbutton): cb.configure(wraplength=nw-60)
+            if isinstance(cb, tk.Checkbutton): cb.configure(wraplength=nw-70)
 
 if __name__ == "__main__":
     root = tk.Tk(); app = PoELfinalHelper(root); root.mainloop()
