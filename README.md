@@ -24,7 +24,8 @@
 
 1\. 安裝 Python 3.x。
 
-2\. 下載 `poe\_helper.py`。
+2\. 下載 `poe_helper.py`。
 
-3\. 直接執行：`python poe\_helper.py`。
+3\. 直接執行：`python poe_helper.py`。
+
 
